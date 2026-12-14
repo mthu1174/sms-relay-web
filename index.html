@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Mai Thu · thu.mai.dinh@dksh.com">
+<title>SMS Relay</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root { --red:#C00000; --bg:#f6f6f7; --card:#fff; --line:#e6e6e8; --text:#1d1d1f; --muted:#6e6e73; --ok:#1a7f37; --warn:#b26b00; --bad:#C00000; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:10px 20px; display:flex; align-items:center; gap:16px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; color:var(--red); }
+  .tabs { display:flex; gap:4px; }
+  .tab { border:0; background:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-size:14px; color:var(--muted); }
+  .tab.active { background:#fbe9e9; color:var(--red); font-weight:600; }
+  .spacer { flex:1; }
+  .who { color:var(--muted); font-size:13px; }
+  button.btn { border:1px solid var(--line); background:var(--card); padding:6px 12px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button.btn.primary { background:var(--red); border-color:var(--red); color:#fff; }
+  button.btn:disabled { opacity:.5; cursor:default; }
+  main { max-width:1200px; margin:0 auto; padding:16px 20px; }
+  .center { min-height:70vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center; }
+  input[type=search], select, textarea { border:1px solid var(--line); border-radius:6px; padding:7px 10px; font-size:14px; background:#fff; font-family:inherit; }
+  input[type=search] { min-width:260px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; background:#fafafa; position:sticky; top:53px; }
+  tr.new { animation:flash 3s ease-out; }
+  @keyframes flash { from { background:#fff3c4; } to { background:transparent; } }
+  .body { white-space:pre-wrap; word-break:break-word; max-width:560px; }
+  .time { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .sub { color:var(--muted); font-size:12px; }
+  .otp { display:inline-block; margin-top:4px; background:#fbe9e9; color:var(--red); font-weight:700; letter-spacing:1px; padding:2px 8px; border-radius:4px; cursor:pointer; border:0; font-size:14px; font-variant-numeric:tabular-nums; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; }
+  .pill.on { background:#e6f4ea; color:var(--ok); } .pill.off { background:#fbe9e9; color:var(--bad); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  .card h3 { margin:0; padding:12px 14px; font-size:14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+  .pad { padding:12px 14px; }
+  textarea { width:100%; min-height:140px; }
+  .switch { display:flex; align-items:center; gap:12px; }
+  .empty { padding:40px; text-align:center; color:var(--muted); }
+  .count { color:var(--muted); font-size:13px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1d1d1f; color:#fff; padding:8px 16px; border-radius:6px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+  .tool-credit { font-size:11px; color:#9a9a9a; text-align:center; padding:12px 0 8px; opacity:.8; }
+  .tool-credit a { color:inherit; text-decoration:none; }
+  @media (max-width:800px) { .grid { grid-template-columns:1fr; } input[type=search]{min-width:0;flex:1;} .hide-sm{display:none;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>SMS Relay</h1>
+  <nav class="tabs" id="tabs" hidden>
+    <button class="tab active" data-tab="msgs">Tin nhắn</button>
+    <button class="tab" data-tab="admin" id="tabAdmin" hidden>Quản trị</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="who" id="who"></span>
+  <button class="btn" id="btnOut" hidden>Đăng xuất</button>
+</header>
+
+<main>
+  <!-- Đăng nhập / chặn -->
+  <section id="vGate" class="center">
+    <div id="gateMsg">Đang tải…</div>
+    <button class="btn primary" id="btnIn" hidden>Đăng nhập Google</button>
+  </section>
+
+  <!-- Tin nhắn -->
+  <section id="vMsgs" hidden>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Tìm người gửi, nội dung, số SIM…">
+      <select id="fDevice"><option value="">Tất cả máy</option></select>
+      <label class="sub"><input type="checkbox" id="fOtp"> Chỉ tin có mã</label>
+      <label class="sub"><input type="checkbox" id="fNotify"> Báo khi có tin mới</label>
+      <div class="spacer"></div>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Thời gian</th><th>Máy / SIM</th><th>Người gửi</th><th>Nội dung</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden>Chưa có tin nhắn</div>
+    </div>
+  </section>
+
+  <!-- Quản trị -->
+  <section id="vAdmin" hidden>
+    <div class="card">
+      <h3>Công tắc tổng</h3>
+      <div class="pad switch">
+        <span id="globalState"></span>
+        <button class="btn" id="btnGlobal"></button>
+        <span class="sub">Tắt = mọi máy ngừng đẩy tin (tin giữ lại trong máy, bật lại sẽ đẩy bù) và viewer không xem được. Admin vẫn vào được.</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Điện thoại <span class="sub" id="devCount"></span></h3>
+      <table>
+        <thead><tr><th>Máy</th><th>SIM</th><th>Sức khỏe</th><th class="hide-sm">Tin gần nhất</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody id="devRows"></tbody>
+      </table>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Người được xem <span class="sub">(mỗi dòng 1 email Google)</span></h3>
+        <div class="pad">
+          <textarea id="viewers" spellcheck="false"></textarea>
+          <div class="toolbar" style="margin:8px 0 0">
+            <button class="btn primary" id="btnSaveViewers">Lưu danh sách</button>
+            <span class="sub">Admin: <span id="admins"></span></span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Nhật ký truy cập <span class="sub">(100 lượt gần nhất)</span></h3>
+        <div style="max-height:260px;overflow:auto">
+          <table><tbody id="logRows"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="tool-credit">Mai Thu · <a href="mailto:thu.mai.dinh@dksh.com">thu.mai.dinh@dksh.com</a></footer>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ CẤU HÌNH – dán từ Firebase Console > Project settings > Your apps (Web) ============ */
+const firebaseConfig = {
+  apiKey: "AIzaSyD1GTtrke680wLG78GK98M06sJwJWgm6ag",
+  authDomain: "sms-relay-3055f.firebaseapp.com",
+  projectId: "sms-relay-3055f",
+  appId: "1:354199352199:web:893aa6a22446b6c448d922"
+};
+/* ================================================================================================ */
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+let me = null, cfg = null, isAdmin = false;
+let msgs = [], devices = {}, firstLoad = true, unsubs = [];
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 1800); }
+function show(view) { ["vGate","vMsgs","vAdmin"].forEach(v => $(v).hidden = v !== view); }
+function gate(msg, showLogin) { show("vGate"); $("gateMsg").innerHTML = msg; $("btnIn").hidden = !showLogin; $("tabs").hidden = true; }
+
+function fmtTime(ts) {
+  if (!ts) return "";
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function ago(ts) {
+  if (!ts) return { txt: "chưa có", min: Infinity };
+  const min = (Date.now() - ts.toDate().getTime()) / 60000;
+  const txt = min < 1 ? "vừa xong" : min < 60 ? `${Math.round(min)} phút trước` : min < 1440 ? `${Math.round(min/60)} giờ trước` : `${Math.round(min/1440)} ngày trước`;
+  return { txt, min };
+}
+function otpOf(body) {
+  const m = String(body).match(/(?<![\d])(\d{4,8})(?![\d])/);
+  return m ? m[1] : null;
+}
+
+/* ---------- Auth ---------- */
+$("btnIn").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => toast(e.message));
+$("btnOut").onclick = () => auth.signOut();
+
+auth.onAuthStateChanged(async user => {
+  unsubs.forEach(u => u()); unsubs = []; msgs = []; firstLoad = true;
+  me = user;
+  $("btnOut").hidden = !user;
+  $("who").textContent = user ? user.email : "";
+  if (!user) return gate("Đăng nhập bằng tài khoản Google đã được cấp quyền.", true);
+
+  try {
+    const snap = await db.doc("config/main").get();
+    cfg = snap.data() || {};
+  } catch (e) {
+    return gate(`Tài khoản <b>${esc(user.email)}</b> chưa được cấp quyền hoặc tool đang tạm tắt.<br><span class="sub">Gửi email này cho admin để được thêm vào danh sách.</span>`, false);
+  }
+  isAdmin = (cfg.admins || []).includes(user.email);
+  db.collection("logs").add({ email: user.email, at: firebase.firestore.FieldValue.serverTimestamp(), ua: navigator.userAgent.slice(0, 150) }).catch(() => {});
+
+  $("tabs").hidden = false;
+  $("tabAdmin").hidden = !isAdmin;
+  switchTab("msgs");
+  startMessages();
+  startDevices();
+  if (isAdmin) startAdmin();
+});
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+function switchTab(t) {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  show(t === "admin" ? "vAdmin" : "vMsgs");
+}
+
+/* ---------- Tin nhắn ---------- */
+function startMessages() {
+  unsubs.push(db.collection("messages").orderBy("receivedAt", "desc").limit(500).onSnapshot(snap => {
+    const added = [];
+    snap.docChanges().forEach(c => { if (c.type === "added" && !firstLoad) added.push(c.doc.id); });
+    msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderMsgs(new Set(added));
+    if (added.length && $("fNotify").checked) notify(msgs.find(m => m.id === added[0]));
+    firstLoad = false;
+  }, err => gate(`Mất quyền xem: ${esc(err.message)}`, false)));
+}
+
+function startDevices() {
+  unsubs.push(db.collection("devices").onSnapshot(snap => {
+    devices = {}; snap.docs.forEach(d => devices[d.id] = { id: d.id, ...d.data() });
+    const sel = $("fDevice"), cur = sel.value;
+    sel.innerHTML = `<option value="">Tất cả máy</option>` +
+      Object.values(devices).sort((a,b) => (a.label||"").localeCompare(b.label||""))
+        .map(d => `<option value="${esc(d.id)}">${esc(d.label || d.id)}</option>`).join("");
+    sel.value = cur;
+    if (isAdmin) renderDevices();
+  }, () => {}));
+}
+
+function renderMsgs(newIds = new Set()) {
+  const q = $("q").value.trim().toLowerCase(), dev = $("fDevice").value, onlyOtp = $("fOtp").checked;
+  const list = msgs.filter(m => {
+    if (dev && m.uid !== dev) return false;
+    if (onlyOtp && !otpOf(m.body)) return false;
+    if (q) {
+      const hay = `${m.from} ${m.body} ${m.device} ${m.sim?.number} ${m.sim?.carrier}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  $("count").textContent = `${list.length} / ${msgs.length} tin`;
+  $("empty").hidden = list.length > 0;
+  $("rows").innerHTML = list.map(m => {
+    const otp = otpOf(m.body);
+    const label = devices[m.uid]?.label || m.device || "";
+    const sim = m.sim?.slot ? `SIM${m.sim.slot}${m.sim.carrier ? " · " + m.sim.carrier : ""}${m.sim.number ? " · " + m.sim.number : ""}` : "";
+    return `<tr class="${newIds.has(m.id) ? "new" : ""}">
+      <td class="time">${fmtTime(m.receivedAt)}</td>
+      <td>${esc(label)}<div class="sub">${esc(sim)}</div></td>
+      <td>${esc(m.from)}</td>
+      <td><div class="body">${esc(m.body)}</div>${otp ? `<button class="otp" data-otp="${otp}" title="Bấm để copy">${otp}</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+}
+$("rows").addEventListener("click", e => {
+  const b = e.target.closest(".otp"); if (!b) return;
+  navigator.clipboard.writeText(b.dataset.otp).then(() => toast(`Đã copy ${b.dataset.otp}`));
+});
+["q","fDevice","fOtp"].forEach(id => $(id).addEventListener("input", () => renderMsgs()));
+$("fNotify").addEventListener("change", e => { if (e.target.checked && "Notification" in window) Notification.requestPermission(); });
+function notify(m) {
+  if (!m || !("Notification" in window) || Notification.permission !== "granted") return;
+  const otp = otpOf(m.body);
+  new Notification(`${m.from}${otp ? " · " + otp : ""}`, { body: m.body.slice(0, 120) });
+}
+
+/* ---------- Quản trị ---------- */
+function startAdmin() {
+  unsubs.push(db.doc("config/main").onSnapshot(s => {
+    cfg = s.data() || {};
+    const on = cfg.enabled === true;
+    $("globalState").innerHTML = `<span class="pill ${on ? "on" : "off"}">${on ? "Đang bật" : "Đang tắt"}</span>`;
+    $("btnGlobal").textContent = on ? "Tắt toàn bộ tool" : "Bật lại tool";
+    if (document.activeElement !== $("viewers")) $("viewers").value = (cfg.viewers || []).join("\n");
+    $("admins").textContent = (cfg.admins || []).join(", ");
+  }));
+  unsubs.push(db.collection("logs").orderBy("at", "desc").limit(100).onSnapshot(s => {
+    $("logRows").innerHTML = s.docs.map(d => { const l = d.data(); return `<tr><td class="time">${fmtTime(l.at)}</td><td>${esc(l.email)}</td></tr>`; }).join("")
+      || `<tr><td class="sub">Chưa có</td></tr>`;
+  }));
+  setInterval(renderDevices, 60000);
+}
+
+function renderDevices() {
+  const list = Object.values(devices).sort((a,b) => (a.label||"").localeCompare(b.label||""));
+  const pending = list.filter(d => !d.enabled).length;
+  $("devCount").textContent = `${list.length} máy${pending ? ` · ${pending} chờ duyệt / tắt` : ""}`;
+  $("devRows").innerHTML = list.map(d => {
+    const seen = ago(d.lastSeen), sms = ago(d.lastSmsAt);
+    const color = seen.min < 30 ? "var(--ok)" : seen.min < 120 ? "var(--warn)" : "var(--bad)";
+    const sims = (d.sims || []).map(s => `SIM${s.slot}: ${esc(s.carrier)} ${esc(s.number)}`).join("<br>") || `<span class="sub">–</span>`;
+    return `<tr>
+      <td>${esc(d.label || "(chưa đặt tên)")}<div class="sub">${esc(d.model || "")}</div></td>
+      <td class="sub">${sims}</td>
+      <td><span class="dot" style="background:${color}"></span>${seen.txt}<div class="sub">Pin ${d.battery ?? "?"}% · v${esc(d.appVersion || "?")}</div></td>
+      <td class="hide-sm">${sms.txt}</td>
+      <td><span class="pill ${d.enabled ? "on" : "off"}">${d.enabled ? "Đang đẩy tin" : "Chờ duyệt / tắt"}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn ${d.enabled ? "" : "primary"}" data-act="toggle" data-id="${esc(d.id)}">${d.enabled ? "Tắt" : "Duyệt / Bật"}</button>
+        <button class="btn" data-act="del" data-id="${esc(d.id)}" title="Xóa máy khỏi danh sách">✕</button>
+      </td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="6" class="empty">Chưa có máy nào đăng ký</td></tr>`;
+}
+
+$("devRows").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const d = devices[b.dataset.id];
+  try {
+    if (b.dataset.act === "toggle") { await db.doc(`devices/${d.id}`).update({ enabled: !d.enabled }); toast(d.enabled ? "Đã tắt máy" : "Đã bật máy"); }
+    if (b.dataset.act === "del" && confirm(`Xóa "${d.label}"? Máy này sẽ phải cài lại app để đăng ký lại.`)) { await db.doc(`devices/${d.id}`).delete(); toast("Đã xóa"); }
+  } catch (err) { toast(err.message); }
+});
+
+$("btnGlobal").onclick = async () => {
+  const turnOff = cfg.enabled === true;
+  if (turnOff && !confirm("Tắt toàn bộ tool? Tất cả máy ngừng đẩy tin, viewer không xem được.")) return;
+  try { await db.doc("config/main").update({ enabled: !turnOff }); } catch (e) { toast(e.message); }
+};
+
+$("btnSaveViewers").onclick = async () => {
+  const list = [...new Set($("viewers").value.split(/[\s,;]+/).map(s => s.trim().toLowerCase()).filter(s => s.includes("@")))];
+  try { await db.doc("config/main").update({ viewers: list }); toast(`Đã lưu ${list.length} người xem`); } catch (e) { toast(e.message); }
+};
+</script>
+</body>
+</html>
