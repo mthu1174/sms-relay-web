@@ -31,7 +31,9 @@
   .card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   table { width:100%; border-collapse:collapse; }
   th, td { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { font-size:12px; color:var(--muted); font-weight:600; background:#fafafa; position:sticky; top:53px; }
+  th { font-size:12px; color:var(--muted); font-weight:600; background:#fafafa; position:sticky; top:0; z-index:1; }
+  .scroll { max-height:calc(100vh - 170px); overflow:auto; }
+  #vMsgs td:nth-child(1) { width:130px; } #vMsgs td:nth-child(2) { width:200px; } #vMsgs td:nth-child(3) { width:150px; }
   tr.new { animation:flash 3s ease-out; }
   @keyframes flash { from { background:#fff3c4; } to { background:transparent; } }
   .body { white-space:pre-wrap; word-break:break-word; max-width:560px; }
@@ -84,7 +86,7 @@
       <div class="spacer"></div>
       <span class="count" id="count"></span>
     </div>
-    <div class="card">
+    <div class="card scroll">
       <table>
         <thead><tr><th>Thời gian</th><th>Máy / SIM</th><th>Người gửi</th><th>Nội dung</th></tr></thead>
         <tbody id="rows"></tbody>
